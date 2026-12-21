@@ -1,12 +1,17 @@
-import win32event
-import win32api
 import sys
-from winerror import ERROR_ALREADY_EXISTS
-mutex = win32event.CreateMutex (None, False, 'name')
-last_error = win32api.GetLastError()
-if last_error == ERROR_ALREADY_EXISTS:
- sys.exit(0)
 
+# Single-instance guard: Windows only (pywin32). Skipped elsewhere, e.g. Streamlit Cloud.
+if sys.platform == "win32":
+    try:
+        import win32event
+        import win32api
+        from winerror import ERROR_ALREADY_EXISTS
+
+        mutex = win32event.CreateMutex(None, False, "name")
+        if win32api.GetLastError() == ERROR_ALREADY_EXISTS:
+            sys.exit(0)
+    except ImportError:
+        pass
 
 import cv2
 from ultralytics import YOLO

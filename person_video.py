@@ -1,12 +1,33 @@
-import win32event
-import win32api
 import sys
-from winerror import ERROR_ALREADY_EXISTS
 
-mutex = win32event.CreateMutex(None, False, 'name')
-last_error = win32api.GetLastError()
-if last_error == ERROR_ALREADY_EXISTS:
-    sys.exit(0)
+# Single-instance guard: Windows only (pywin32). Skipped elsewhere, e.g. Streamlit Cloud.
+if sys.platform == "win32":
+    try:
+        import win32event
+        import win32api
+        from winerror import ERROR_ALREADY_EXISTS
+
+        mutex = win32event.CreateMutex(None, False, "name")
+        if win32api.GetLastError() == ERROR_ALREADY_EXISTS:
+            sys.exit(0)
+    except ImportError:
+        pass
+
+# If launched with `streamlit run person_video.py` (e.g. Streamlit Cloud main file),
+# serve the web app in app.py instead of the desktop OpenCV window.
+try:
+    from streamlit.runtime import exists as _streamlit_running
+except ImportError:
+    _streamlit_running = lambda: False
+
+if _streamlit_running():
+    import runpy
+    from pathlib import Path
+
+    runpy.run_path(str(Path(__file__).with_name("app.py")), run_name="__main__")
+    import streamlit as st
+
+    st.stop()
 
 import cv2
 from ultralytics import YOLO

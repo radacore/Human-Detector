@@ -2,10 +2,26 @@ import streamlit as st
 import cv2
 import tempfile
 import os
-import time
+import subprocess
+from pathlib import Path
 from ultralytics import YOLO
 import numpy as np
 from PIL import Image
+import imageio_ffmpeg
+
+BASE_DIR = Path(__file__).resolve().parent
+
+
+def to_browser_mp4(src_path, dst_path):
+    """Re-encode to H.264 so st.video can play it (OpenCV's mp4v is not browser-playable)."""
+    cmd = [
+        imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error",
+        "-i", src_path,
+        "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart",
+        dst_path,
+    ]
+    return subprocess.run(cmd, capture_output=True).returncode == 0
 
 # ── Page config ────────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -180,7 +196,7 @@ st.markdown("""
 # ── Load Model ─────────────────────────────────────────────────────────────────
 @st.cache_resource
 def load_model():
-    return YOLO("yolov8n.pt")
+    return YOLO(str(BASE_DIR / "yolov8n.pt"))
 
 model = load_model()
 
@@ -275,13 +291,19 @@ if mode == "📹 Video File":
 
                 if processed % 8 == 0:
                     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                    frame_placeholder.image(rgb, use_container_width=True)
+                    frame_placeholder.image(rgb, width="stretch")
                     progress = min(processed / max(total_frames, 1), 1.0)
                     progress_bar.progress(progress, text=f"Frame {processed}/{total_frames}")
 
             cap.release()
             out.release()
             os.unlink(tfile.name)
+
+            progress_bar.progress(1.0, text="Encoding video…")
+            h264_path = tempfile.mktemp(suffix="_h264.mp4")
+            if to_browser_mp4(out_path, h264_path):
+                os.unlink(out_path)
+                out_path = h264_path
 
             progress_bar.progress(1.0, text="Done!")
             frame_placeholder.empty()
@@ -327,7 +349,7 @@ else:
 
     if image_file:
         pil_img = Image.open(image_file).convert("RGB")
-        st.image(pil_img, use_container_width=True, caption="Original")
+        st.image(pil_img, width="stretch", caption="Original")
 
         if st.button("▶  Run Detection"):
             frame = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
@@ -355,7 +377,7 @@ else:
 
             result_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             st.markdown("<hr>", unsafe_allow_html=True)
-            st.image(result_rgb, use_container_width=True, caption="Detection Result")
+            st.image(result_rgb, width="stretch", caption="Detection Result")
 
             st.markdown(f'<div class="stat-card" style="margin-top:1rem"><div class="stat-number">{person_count}</div><div class="stat-label">Persons Detected</div></div>', unsafe_allow_html=True)
 
